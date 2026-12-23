@@ -1,0 +1,11 @@
+rules:
+  - id: secret-literal
+    languages: [python]
+    severity: WARNING
+    message: Возможный секрет в строковом литерале
+    patterns:
+      - pattern: $VAR = "..."
+      - metavariable-regex:
+          metavariable: $VAR
+          regex: '(?i)^(?:\w+_)?(?:token|secret|key|password)$'
+      - pattern-not-regex: '(?i)\b(?:test|example|sample)\b'
