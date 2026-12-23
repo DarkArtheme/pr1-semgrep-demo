@@ -1,0 +1,33 @@
+rules:
+  # Правило из методички (Django-стиль: request.GET / request.POST)
+  - id: taint-sql-injection
+    mode: taint
+    pattern-sources:
+      - pattern: |
+          $INPUT = request.GET.get(...)
+      - pattern: |
+          $INPUT = request.POST.get(...)
+    pattern-sinks:
+      - pattern: cursor.execute($SQL, ...)
+    message: "Поток данных от пользователя к SQL-запросу без валидации"
+    languages:
+      - python
+    severity: ERROR
+
+  # Адаптация под Flask: request.args / request.form -> eval / subprocess
+  - id: taint-flask-code-injection
+    mode: taint
+    pattern-sources:
+      - pattern: flask.request.args.get(...)
+      - pattern: flask.request.form.get(...)
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: subprocess.check_output(...)
+      - pattern: os.system(...)
+    message: "Данные из HTTP-запроса попадают в eval/exec/subprocess без валидации"
+    languages:
+      - python
+    severity: ERROR
+    metadata:
+      cwe: "CWE-94"

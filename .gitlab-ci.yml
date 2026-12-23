@@ -1,0 +1,25 @@
+stages:
+  - security
+
+variables:
+  SEMGREP_IMAGE: semgrep/semgrep:1.190.0
+
+sast-semgrep:
+  stage: security
+  image: $SEMGREP_IMAGE
+  script:
+    - echo "Запуск SAST анализа..."
+    # Отчёт в формате GitLab SAST — его понимает Security Dashboard
+    - semgrep scan --config auto --gitlab-sast --output gl-sast-report.json app/
+    # Отдельный прогон как Quality Gate: падает при ERROR-находках
+    - semgrep scan --config auto --severity ERROR --error app/
+  artifacts:
+    when: always
+    paths:
+      - gl-sast-report.json
+    reports:
+      sast: gl-sast-report.json
+  rules:
+    - if: $CI_MERGE_REQUEST_IID
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  allow_failure: false

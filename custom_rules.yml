@@ -1,0 +1,53 @@
+rules:
+  # Правило 1: Запрет использования eval()
+  - id: no-eval
+    pattern: eval(...)
+    message: "Использование eval() опасно, приводит к RCE"
+    languages:
+      - python
+    severity: ERROR
+    metadata:
+      cwe: "CWE-94"
+
+  # Правило 2: Запрет использования функции os.system()
+  - id: no-os-system
+    pattern: os.system(...)
+    message: "Использование os.system() опасно, возможна командная инъекция"
+    languages:
+      - python
+    severity: ERROR
+    metadata:
+      cwe: "CWE-78"
+
+  # Правило 3: Поиск хардкода токенов по паттерну
+  # (?i) — регистронезависимый поиск: иначе SECRET_KEY / ADMIN_TOKEN не находятся
+  - id: hardcoded-token-pattern
+    pattern-regex: (?i)(?:token|secret|key|password)\s*=\s*['"][^'"]+['"]
+    message: "Возможный хардкод секрета"
+    languages:
+      - python
+      - javascript
+      - java
+    severity: WARNING
+
+  # Правило 4: Запрет использования функции pickle.loads()
+  - id: no-pickle
+    pattern: pickle.loads(...)
+    message: "pickle.loads() опасен при обработке непроверенных данных"
+    languages:
+      - python
+    severity: ERROR
+    metadata:
+      cwe: "CWE-502"
+
+  # Правило 5: Запрет режима отладки в продакшене
+  - id: no-debug-mode
+    pattern-either:
+      - pattern: app.run(debug=True)
+      - pattern: app.run(debug=True, ...)
+    message: "Режим отладки включен в продакшене"
+    languages:
+      - python
+    severity: ERROR
+    metadata:
+      cwe: "CWE-489"

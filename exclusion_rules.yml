@@ -1,0 +1,9 @@
+rules:
+  - id: no-hardcoded-secrets
+    pattern: |
+      $VAR = "..."
+    pattern-not-regex: .*(test|example|sample).*
+    message: "Хардкод секретов, не являющихся тестовыми"
+    languages:
+      - python
+    severity: WARNING
