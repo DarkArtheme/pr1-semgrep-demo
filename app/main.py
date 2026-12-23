@@ -1,50 +1,70 @@
-from flask import Flask, request, render_template, jsonify
-import subprocess
-import pickle
+from hmac import compare_digest
+from itertools import islice
 import os
-from database import Database
-from auth import Authenticator
+from pathlib import Path
+import sqlite3
 
-app = Flask(__name__)
-db = Database('users.db')
-auth = Authenticator()
+from flask import Flask, jsonify, render_template, request
 
-
-@app.route('/')
-def index():
-    # Возможный XSS: отображение параметра без экранирования
-    user = request.args.get('user', 'Guest')
-    return render_template('index.html', user=user)
+from .database import Database
 
 
-@app.route('/search')
-def search():
-    # Командная инъекция: выполнение системной команды
-    query = request.args.get('q', '')
-    result = subprocess.check_output(['grep', query, '/var/log/app.log'])
-    return jsonify({'result': result.decode()})
+def create_app():
+    app = Flask(__name__)
+    # ИСПРАВЛЕНО (CWE-798). Нет запасного токена и неиспользуемого ключа сессий.
+    token = os.environ["ADMIN_TOKEN"].strip().encode()
+    if not token:
+        raise ValueError("Нужен ADMIN_TOKEN")
+    db = Database(os.getenv("DB_PATH", "users.db"))
+    log_path = Path(os.getenv("LOG_FILE", "/var/log/app.log"))
+
+    @app.before_request
+    def require_admin():
+        # ИСПРАВЛЕНО (CWE-306, CWE-639). Открыта только главная страница.
+        if request.endpoint in (None, "index"):
+            return None
+        supplied = request.headers.get("X-Admin-Token", "").encode()
+        if not compare_digest(supplied, token):
+            app.logger.warning("Отказ в доступе к %s", request.endpoint)
+            return jsonify(error="Доступ запрещён"), 403
+        app.logger.info("Разрешён доступ к %s", request.endpoint)
+        return None
+
+    @app.get("/")
+    def index():
+        return render_template("index.html", user=request.args.get("user", "Guest"))
+
+    @app.get("/search")
+    def search():
+        # ИСПРАВЛЕНО (CWE-88). Буквальный поиск без запуска grep.
+        query = request.args.get("q", "")
+        if not 1 <= len(query) <= 128:
+            return jsonify(error="Проверьте длину запроса"), 400
+        try:
+            with log_path.open(encoding="utf-8", errors="replace") as log:
+                matches = (line[:500] for line in log if query in line)
+                return jsonify(result=list(islice(matches, 50)))
+        except OSError:
+            return jsonify(error="Журнал недоступен"), 503
+
+    @app.get("/api/user/<int:user_id>")
+    def get_user(user_id):
+        try:
+            row = db.get_user_by_id(user_id)
+        except sqlite3.Error:
+            return jsonify(error="База недоступна"), 503
+        if row is None:
+            return jsonify(error="Нет записи"), 404
+        return jsonify(id=row[0], name=row[1])
+
+    # ИСПРАВЛЕНО (CWE-95). Маршрут /api/exec удалён, вычисление кода не требуется.
+    @app.get("/admin")
+    def admin_panel():
+        return jsonify(role="admin")
+
+    return app
 
 
-@app.route('/api/user/<int:user_id>')
-def get_user(user_id):
-    # IDOR: проверка прав отсутствует
-    user_data = db.get_user_by_id(user_id)
-    return jsonify({'user': user_data})
-
-
-@app.route('/api/exec')
-def execute_code():
-    # Небезопасное использование eval
-    code = request.args.get('code', '')
-    return jsonify({'result': eval(code)})  # RCE
-
-
-@app.route('/admin')
-def admin_panel():
-    # Отсутствие аутентификации
-    return render_template('admin.html')
-
-
-if __name__ == '__main__':
-    # Запуск с отладкой в продакшене (опасно)
-    app.run(debug=True, host='0.0.0.0', port=5000)
+if __name__ == "__main__":
+    # ИСПРАВЛЕНО (CWE-489, CWE-668). Запуск только на локальном интерфейсе.
+    create_app().run(host="127.0.0.1", debug=False)

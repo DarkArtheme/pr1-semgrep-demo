@@ -1,33 +1,21 @@
+from contextlib import closing
+from pathlib import Path
 import sqlite3
-import os
 
 
 class Database:
-    def __init__(self, db_path):
-        # SQL-инъекция: имя файла берется из переменной окружения без проверки
-        self.db_path = os.getenv('DB_PATH', 'users.db')
-        self.conn = None
-        self.connect()
-
-    def connect(self):
-        # Небезопасное подключение: создание файла без проверки прав
-        self.conn = sqlite3.connect(self.db_path)
-        return self.conn
+    def __init__(self, path):
+        # ИСПРАВЛЕНО. Явный путь и только чтение, без создания пустой БД.
+        self.uri = Path(path).resolve().as_uri() + "?mode=ro"
 
     def get_user_by_name(self, name):
-        # SQL-инъекция: прямая конкатенация строк
-        query = "SELECT * FROM users WHERE name = '" + name + "'"
-        cursor = self.conn.cursor()
-        cursor.execute(query)
-        return cursor.fetchall()
+        # ИСПРАВЛЕНО (CWE-89). Значение передаётся отдельно от текста SQL.
+        query = "SELECT id, name FROM users WHERE name = ?"
+        with closing(sqlite3.connect(self.uri, uri=True)) as conn:
+            return conn.execute(query, (name,)).fetchall()
 
     def get_user_by_id(self, user_id):
-        # Небезопасное использование параметров
-        query = f"SELECT * FROM users WHERE id = {user_id}"
-        cursor = self.conn.cursor()
-        cursor.execute(query)
-        return cursor.fetchall()
-
-    def execute_raw_sql(self, sql):
-        # Прямой доступ к SQL: потенциальная инъекция
-        return self.conn.execute(sql)
+        # ИСПРАВЛЕНО (CWE-89). Только нужные поля. Метода произвольного SQL нет.
+        query = "SELECT id, name FROM users WHERE id = ?"
+        with closing(sqlite3.connect(self.uri, uri=True)) as conn:
+            return conn.execute(query, (user_id,)).fetchone()

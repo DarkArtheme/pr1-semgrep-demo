@@ -1,36 +1,15 @@
-import hashlib
-import base64
-import os
-
-# Хардкод секретов
-SECRET_KEY = "my-super-secret-key-123"
-ADMIN_TOKEN = "admin-token-456"
+import bcrypt
 
 
-class Authenticator:
-    def __init__(self):
-        self.salt = "static_salt_123"  # Статическая соль (уязвимость)
-
-    def hash_password_md5(self, password):
-        # Слабый хэш MD5
-        return hashlib.md5(password.encode()).hexdigest()
-
-    def hash_password_sha1(self, password):
-        # Слабый хэш SHA1
-        return hashlib.sha1(password.encode()).hexdigest()
-
-    def hash_password_own(self, password):
-        # Свой собственный алгоритм (опасно)
-        result = ""
-        for i, char in enumerate(password):
-            result += chr(ord(char) ^ i)
-        return base64.b64encode(result.encode()).decode()
-
-    def check_password_insecure(self, password):
-        # Временная уязвимость: сравнение строк без постоянства времени
-        stored_hash = "e8d95a51f31af22a8bcc1f26c9f4b7c7"
-        return hashlib.md5(password.encode()).hexdigest() == stored_hash
+def hash_password(password):
+    # ИСПРАВЛЕНО (CWE-327). Новая соль для каждого пароля вместо MD5, SHA1 и XOR.
+    raw = password.encode()
+    if not 1 <= len(raw) <= 72:
+        raise ValueError("Ожидается от 1 до 72 байт")
+    return bcrypt.hashpw(raw, bcrypt.gensalt(rounds=12))
 
 
-# Небезопасное хранение токена в глобальной переменной
-DEFAULT_TOKEN = "default-token"
+def check_password(password, stored_hash):
+    # ИСПРАВЛЕНО (CWE-208). Проверка библиотекой без сравнения строк.
+    raw = password.encode()
+    return 1 <= len(raw) <= 72 and bcrypt.checkpw(raw, stored_hash)
