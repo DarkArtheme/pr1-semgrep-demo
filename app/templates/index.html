@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Semgrep demo</title>
+</head>
+<body>
+    <!-- XSS: фильтр |safe отключает автоэкранирование Jinja2 -->
+    <h1>Привет, {{ user|safe }}!</h1>
+</body>
+</html>

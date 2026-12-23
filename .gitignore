@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+semgrep-env/
+venv/
+.venv/
+*.db
+findings.json
+sast_results.json
+sast-report.json
+semgrep-report.json
+bandit-report.json
